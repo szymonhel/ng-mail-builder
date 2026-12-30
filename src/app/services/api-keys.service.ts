@@ -4,13 +4,17 @@ import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { environment } from '../../environments/environment';
 
+// 'send' keys send emails; 'edit' keys edit them (MCP) and can't send.
+export type ApiKeyPermission = 'send' | 'edit';
+
 export interface ApiKeyMeta {
   id: string;
   name: string;
   // First characters of the key (e.g. "mbk_a1b2c3d4") — the only part ever shown again.
   prefix: string;
-  // The category container this key is scoped to (it can only send that category's emails).
+  // The category container this key is scoped to (it can only touch that category's emails).
   categoryId: string;
+  permission: ApiKeyPermission;
   createdAt?: string;
   lastUsedAt?: string;
 }
@@ -30,8 +34,8 @@ export class ApiKeysService {
       .pipe(map(res => res.keys));
   }
 
-  create(name: string, categoryId: string): Observable<CreatedApiKey> {
-    return this.http.post<CreatedApiKey>(`${environment.apiUrl}/apikeys`, { name, categoryId });
+  create(name: string, categoryId: string, permission: ApiKeyPermission): Observable<CreatedApiKey> {
+    return this.http.post<CreatedApiKey>(`${environment.apiUrl}/apikeys`, { name, categoryId, permission });
   }
 
   revoke(id: string): Observable<{ success: boolean }> {
