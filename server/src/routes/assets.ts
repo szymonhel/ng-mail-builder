@@ -8,7 +8,7 @@ const router = Router();
 
 const SUPPORTED_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml']);
 
-const upload = multer({
+export const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
@@ -42,7 +42,7 @@ function userPrefix(req: Request): string {
 // Category-scoped assets live under `<sub>/c/<categoryId>/`; everything else directly
 // under `<sub>/` (including all pre-category uploads) is the account-wide pool, which
 // stays visible from every email.
-function categoryPrefix(req: Request, categoryId: string): string {
+export function categoryPrefix(req: Request, categoryId: string): string {
   return `${userPrefix(req)}c/${encodeURIComponent(categoryId)}/`;
 }
 
@@ -51,8 +51,31 @@ function requestedCategory(req: Request): string | null {
   return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
 }
 
-function blobUrl(containerUrl: string, name: string): string {
+export function blobUrl(containerUrl: string, name: string): string {
   return `${containerUrl}/${name.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+export async function storeAsset(prefix: string, file: Express.Multer.File) {
+  // Pixel dimensions are stored as blob metadata so listings can show them
+  // without re-downloading the image. SVGs without absolute sizes stay undimensioned.
+  let width: number | undefined;
+  let height: number | undefined;
+  try {
+    ({ width, height } = imageSize(file.buffer));
+  } catch {
+    // Not fatal — the asset just won't have dimensions.
+  }
+
+  const container = await getAssetsContainer();
+  const name = `${prefix}${blobNameFor(file.originalname)}`;
+  await container.getBlockBlobClient(name).uploadData(file.buffer, {
+    blobHTTPHeaders: {
+      blobContentType: file.mimetype,
+      blobCacheControl: 'public, max-age=31536000, immutable',
+    },
+    metadata: width && height ? { width: String(width), height: String(height) } : undefined,
+  });
+  return { name, url: blobUrl(container.url, name), size: file.size, contentType: file.mimetype, width, height };
 }
 
 router.post('/', upload.single('file'), async (req: Request, res: Response) => {
@@ -61,30 +84,9 @@ router.post('/', upload.single('file'), async (req: Request, res: Response) => {
     return;
   }
 
-  // Pixel dimensions are stored as blob metadata so listings can show them
-  // without re-downloading the image. SVGs without absolute sizes stay undimensioned.
-  let width: number | undefined;
-  let height: number | undefined;
   try {
-    ({ width, height } = imageSize(req.file.buffer));
-  } catch {
-    // Not fatal — the asset just won't have dimensions.
-  }
-
-  try {
-    const container = await getAssetsContainer();
     const category = requestedCategory(req);
-    const prefix = category ? categoryPrefix(req, category) : userPrefix(req);
-    const name = `${prefix}${blobNameFor(req.file.originalname)}`;
-    const blob = container.getBlockBlobClient(name);
-    await blob.uploadData(req.file.buffer, {
-      blobHTTPHeaders: {
-        blobContentType: req.file.mimetype,
-        blobCacheControl: 'public, max-age=31536000, immutable',
-      },
-      metadata: width && height ? { width: String(width), height: String(height) } : undefined,
-    });
-    res.status(201).json({ name, url: blobUrl(container.url, name), size: req.file.size, contentType: req.file.mimetype, width, height });
+    res.status(201).json(await storeAsset(category ? categoryPrefix(req, category) : userPrefix(req), req.file));
   } catch (err: any) {
     console.error('Asset upload error:', err?.message ?? err);
     res.status(502).json({ error: 'Failed to upload asset to storage.' });
@@ -146,12 +148,13 @@ router.delete('/:name', async (req: Request, res: Response) => {
 });
 
 // Multer errors (bad mimetype, file too large) land here rather than the route handler above.
-router.use((err: any, _req: Request, res: Response, next: (err?: any) => void) => {
+export function uploadErrorHandler(err: any, _req: Request, res: Response, next: (err?: any) => void): void {
   if (err instanceof multer.MulterError || err?.message?.includes('Unsupported image type')) {
     res.status(400).json({ error: err.message });
     return;
   }
   next(err);
-});
+}
+router.use(uploadErrorHandler);
 
 export default router;

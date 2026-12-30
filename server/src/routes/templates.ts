@@ -24,7 +24,7 @@ function partitionKey(req: Request): string {
   return sub;
 }
 
-function toEntity(pk: string, id: string, name: string, doc: unknown, createdAt: string, categoryId: string | null) {
+export function toEntity(pk: string, id: string, name: string, doc: unknown, createdAt: string, categoryId: string | null) {
   return {
     partitionKey: pk,
     rowKey: id,
@@ -37,11 +37,11 @@ function toEntity(pk: string, id: string, name: string, doc: unknown, createdAt:
   } as Record<string, unknown>;
 }
 
-function docFromEntity(entity: Record<string, unknown>): unknown {
+export function docFromEntity(entity: Record<string, unknown>): unknown {
   return unchunkJson(entity);
 }
 
-function metaFromEntity(entity: Record<string, unknown>) {
+export function metaFromEntity(entity: Record<string, unknown>) {
   return {
     id: entity.rowKey as string,
     name: (entity.name as string) ?? 'Untitled',

@@ -13,8 +13,9 @@ import blockPresetsRouter from './routes/blockPresets';
 import settingsRouter from './routes/settings';
 import apiKeysRouter from './routes/apikeys';
 import historyRouter from './routes/history';
+import containerRouter from './routes/container';
 import { checkJwt } from './middleware/auth';
-import { apiKeyOrJwt } from './middleware/apiKeyAuth';
+import { apiKeyOrJwt, requireEditKey } from './middleware/apiKeyAuth';
 
 const app = express();
 const port = process.env.PORT ?? 3000;
@@ -47,6 +48,8 @@ app.use('/block-presets', checkJwt, blockPresetsRouter);
 app.use('/settings', checkJwt, settingsRouter);
 app.use('/apikeys', checkJwt, apiKeysRouter);
 app.use('/history', checkJwt, historyRouter);
+// Edit keys (the MCP server) only reach this router, which is confined to the key's category.
+app.use('/container', requireEditKey, containerRouter);
 
 app.listen(port, () => {
   console.log(`API listening on port ${port}`);

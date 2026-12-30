@@ -25,6 +25,7 @@ router.get('/', async (req: Request, res: Response) => {
 router.post('/', async (req: Request, res: Response) => {
   const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
   const categoryId = typeof req.body?.categoryId === 'string' ? req.body.categoryId.trim() : '';
+  const permission = req.body?.permission ?? 'send';
   if (!name) {
     res.status(400).json({ error: '"name" is required (e.g. the service that will use this key).' });
     return;
@@ -33,8 +34,12 @@ router.post('/', async (req: Request, res: Response) => {
     res.status(400).json({ error: '"categoryId" is required — API keys are scoped to a category container.' });
     return;
   }
+  if (permission !== 'send' && permission !== 'edit') {
+    res.status(400).json({ error: '"permission" must be "send" or "edit".' });
+    return;
+  }
   try {
-    const { key, meta } = await createApiKey(ownerSub(req), name, categoryId);
+    const { key, meta } = await createApiKey(ownerSub(req), name, categoryId, permission);
     res.status(201).json({ key, ...meta });
   } catch (err: any) {
     console.error('API key create error:', err?.message ?? err);

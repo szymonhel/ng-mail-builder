@@ -1,11 +1,12 @@
 <div>
-  <div class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-2">API keys (external sending)</div>
+  <div class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 mb-2">API keys</div>
   <p class="text-[10px] text-gray-400 mt-0 mb-2">
-    Let external services send <strong>this category's</strong> emails. A key can only call
+    Keys only work for <strong>this category's</strong> emails. A <strong>Send emails</strong> key can only call
     <code class="bg-gray-100 px-1 rounded">POST {{ apiUrl }}/send/template</code> and
     <code class="bg-gray-100 px-1 rounded">GET {{ apiUrl }}/templates/:id/contract</code>
-    for emails in this container (pass it as an <code class="bg-gray-100 px-1 rounded">X-Api-Key</code> header) —
-    it cannot read or edit your emails, or touch other categories.
+    for emails in this container (pass it as an <code class="bg-gray-100 px-1 rounded">X-Api-Key</code> header).
+    An <strong>Edit emails</strong> key lets Claude Code (via the MCP server) create and edit emails, images and this
+    category's defaults, but not send, delete or move emails.
   </p>
 
   @if (error()) {
@@ -33,6 +34,14 @@
       <input hlmInput type="text" placeholder="e.g. booking-service"
              [ngModel]="newName()" (ngModelChange)="newName.set($event)" (keydown.enter)="create()" />
     </div>
+    <div class="flex flex-col gap-1">
+      <label class="text-xs text-gray-600" for="api-key-permission">Access</label>
+      <select id="api-key-permission" class="h-9 rounded-md border border-gray-200 bg-white px-2 text-sm"
+              [ngModel]="newPermission()" (ngModelChange)="newPermission.set($event)">
+        <option value="send">Send emails</option>
+        <option value="edit">Edit emails</option>
+      </select>
+    </div>
     <button hlmBtn size="sm" [disabled]="!newName().trim() || creating()" (click)="create()">
       {{ creating() ? 'Creating…' : 'Create key' }}
     </button>
@@ -50,6 +59,7 @@
             <div class="text-sm text-gray-800 truncate">{{ key.name }}</div>
             <div class="text-[10px] text-gray-400">
               <code>{{ key.prefix }}…</code>
+              <span> · {{ key.permission === 'edit' ? 'edit emails' : 'send emails' }}</span>
               @if (key.createdAt) { <span> · created {{ key.createdAt | date:'mediumDate' }}</span> }
               <span> · {{ key.lastUsedAt ? 'last used ' + (key.lastUsedAt | date:'medium') : 'never used' }}</span>
             </div>

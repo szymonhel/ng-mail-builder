@@ -64,7 +64,7 @@ External services can send saved emails without touching the app, authenticated 
 
 Setup (once, in the app):
 
-1. Open a category container → **Container settings → Integrations** → create an API key. Copy it immediately — it is shown only once. The key is **scoped to that category**: it can only send emails that belong to it.
+1. Open a category container → **Container settings → Integrations** → create an API key with **Send emails** access. Copy it immediately — it is shown only once. The key is **scoped to that category**: it can only send emails that belong to it.
 2. Open the email you want to send → **Settings → Email ID** → copy the id (this is the `templateId`).
 
 Endpoints available to a key (send it as an `X-Api-Key` header):
@@ -206,3 +206,30 @@ curl -X POST https://your-api.example.com/send/template \
     "collections": { "items": [ { "name": "Deluxe Suite", "price": "$450" } ] }
   }'
 ```
+
+## MCP server
+
+`mcp/` lets Claude Code create and edit emails in **one category container**: content, logo and images, variables, colors, and the container's defaults. It cannot send, delete or move emails, or see other categories; the API enforces this through the key.
+
+Setup (needs Node 22.18+):
+
+1. Install its dependencies once: `cd mcp && npm install`.
+2. In the app, open the container → **Container settings → Integrations** → create an API key with **Edit emails** access.
+3. Register it, using the absolute path of this repository:
+
+```bash
+claude mcp add mail-builder --scope user \
+  -e MAIL_BUILDER_API_URL=https://your-api.example.com \
+  -e MAIL_BUILDER_API_KEY=mbk_... \
+  -- node /absolute/path/to/ng-mail-builder/mcp/src/index.ts
+```
+
+`--scope user` makes it available in every project; leave it out to add it only to the current one. For a second container, create another key and register it under another name (e.g. `mail-builder-hotel`).
+
+Notes:
+
+- Changes to container styles and data reach every email that inherits them.
+- Reload an email that is open in the editor before saving there, or the editor overwrites the MCP's changes. Earlier saves are in the version history.
+- The key is stored in plain text in your Claude Code config. Revoke it in the app if it leaks.
+
+Tests: `npm test` and `npm run check` in `mcp/`.

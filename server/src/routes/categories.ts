@@ -14,7 +14,7 @@ function partitionKey(req: Request): string {
 
 // The category's shared defaults (settings + savedColors) travel as one chunked
 // JSON payload; name/dates are plain columns so listing doesn't need the payload.
-function toEntity(pk: string, id: string, name: string, payload: unknown, createdAt: string) {
+export function toEntity(pk: string, id: string, name: string, payload: unknown, createdAt: string) {
   return {
     partitionKey: pk,
     rowKey: id,
@@ -25,7 +25,7 @@ function toEntity(pk: string, id: string, name: string, payload: unknown, create
   } as Record<string, unknown>;
 }
 
-function fromEntity(entity: Record<string, unknown>) {
+export function fromEntity(entity: Record<string, unknown>) {
   const payload = (unchunkJson(entity) ?? {}) as Record<string, unknown>;
   return {
     id: entity.rowKey as string,

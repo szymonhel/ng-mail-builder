@@ -44,6 +44,38 @@ export async function apiKeyOrJwt(req: Request, res: Response, next: NextFunctio
       res.status(401).json({ error: 'Invalid API key.' });
       return;
     }
+    if (resolved.permission !== 'send') {
+      res.status(403).json({ error: 'This API key can only edit its container (/container); it cannot send emails.' });
+      return;
+    }
+    req.apiKeyAuth = true;
+    req.apiKeyCategoryId = resolved.categoryId;
+    req.apiKeyName = resolved.name;
+    (req as any).auth = { payload: { sub: resolved.ownerSub } };
+    next();
+  } catch (err: any) {
+    console.error('API key lookup error:', err?.message ?? err);
+    res.status(502).json({ error: 'Failed to verify API key.' });
+  }
+}
+
+// Guards /container: only edit keys get in, and only with a category to be confined to.
+export async function requireEditKey(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const key = req.header('x-api-key');
+  if (!key) {
+    res.status(401).json({ error: 'Missing X-Api-Key header.' });
+    return;
+  }
+  try {
+    const resolved = await resolveApiKey(key);
+    if (!resolved) {
+      res.status(401).json({ error: 'Invalid API key.' });
+      return;
+    }
+    if (resolved.permission !== 'edit' || !resolved.categoryId) {
+      res.status(403).json({ error: 'This API key cannot edit emails. Create an "Edit emails" key in the container settings.' });
+      return;
+    }
     req.apiKeyAuth = true;
     req.apiKeyCategoryId = resolved.categoryId;
     req.apiKeyName = resolved.name;

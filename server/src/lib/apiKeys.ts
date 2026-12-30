@@ -11,6 +11,11 @@ import { getApiKeysTable } from './azureTables';
 
 export const API_KEY_PARTITION = 'key';
 
+// 'send': send the category's emails and read their contracts (external services).
+// 'edit': edit the category's emails, assets and defaults via /container, but never
+// send (the MCP server). The two don't overlap, so a leaked key stays limited.
+export type ApiKeyPermission = 'send' | 'edit';
+
 export interface ApiKeyMeta {
   id: string;
   name: string;
@@ -19,6 +24,7 @@ export interface ApiKeyMeta {
   // Keys are scoped to one category container: they may only send emails that
   // belong to it. '' would mean an unscoped legacy key; creation requires one.
   categoryId: string;
+  permission: ApiKeyPermission;
   createdAt?: string;
   lastUsedAt?: string;
 }
@@ -26,8 +32,14 @@ export interface ApiKeyMeta {
 export interface ResolvedApiKey {
   ownerSub: string;
   categoryId: string;
+  permission: ApiKeyPermission;
   // For send-history attribution ("which integration sent this?").
   name: string;
+}
+
+// Keys created before permissions existed have no such column: they are send-only.
+function permissionOf(entity: Record<string, unknown>): ApiKeyPermission {
+  return entity.permission === 'edit' ? 'edit' : 'send';
 }
 
 export function hashApiKey(key: string): string {
@@ -45,12 +57,13 @@ export function metaFromEntity(entity: Record<string, unknown>): ApiKeyMeta {
     name: (entity.name as string) ?? 'Unnamed key',
     prefix: (entity.prefix as string) ?? '',
     categoryId: (entity.categoryId as string) ?? '',
+    permission: permissionOf(entity),
     createdAt: entity.createdAt as string | undefined,
     lastUsedAt: (entity.lastUsedAt as string) || undefined,
   };
 }
 
-export async function createApiKey(ownerSub: string, name: string, categoryId: string): Promise<{ key: string; meta: ApiKeyMeta }> {
+export async function createApiKey(ownerSub: string, name: string, categoryId: string, permission: ApiKeyPermission): Promise<{ key: string; meta: ApiKeyMeta }> {
   const table = await getApiKeysTable();
   const { key, hash, prefix } = generateApiKey();
   const entity = {
@@ -59,6 +72,7 @@ export async function createApiKey(ownerSub: string, name: string, categoryId: s
     keyId: randomUUID(),
     ownerSub,
     categoryId,
+    permission,
     name,
     prefix,
     createdAt: new Date().toISOString(),
@@ -106,7 +120,12 @@ export async function resolveApiKey(key: string): Promise<ResolvedApiKey | null>
     if (!ownerSub) return null;
     // Fire-and-forget usage timestamp; a failed merge must never fail the send.
     table.updateEntity({ partitionKey: API_KEY_PARTITION, rowKey: hash, lastUsedAt: new Date().toISOString() } as any, 'Merge').catch(() => {});
-    return { ownerSub, categoryId: (entity.categoryId as string) ?? '', name: (entity.name as string) ?? '' };
+    return {
+      ownerSub,
+      categoryId: (entity.categoryId as string) ?? '',
+      permission: permissionOf(entity),
+      name: (entity.name as string) ?? '',
+    };
   } catch (err: any) {
     if (err?.statusCode === 404) return null;
     throw err;
